@@ -2,5 +2,6 @@
     "editor.formatOnSave": true,
     "clangd.fallbackFlags": [
         "-I${workspaceFolder}/include",
-    ]
+    ],
+    "editor.tabSize": 2
 }

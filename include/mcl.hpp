@@ -1,183 +1,138 @@
+/**
+ * @file mcl.hpp
+ * @author Andrew Hilton (2131N)
+ * @brief Monte Carlo Localization Class
+ * @version 0.1
+ * @date 2025-11-28
+ *
+ * @copyright Copyright (c) 2025
+ *
+ */
+
 #pragma once
 
-#include "point.hpp"
-#include "particle.hpp"
-#include "distance.hpp"
-#include "robot.hpp"
-
-#include <cmath>
-#include <memory>
-#include <vector>
-#include <random>
 #include <algorithm>
+#include <array>
+#include <iostream>
+#include <memory>
+#include <random>
 
+#include "field.hpp"
+#include "particle.hpp"
+#include "robot.hpp"
+#include "time_of_flight.hpp"
 
-class mcl 
+template <size_t Samples>
+class Mcl
 {
-    private:
-        double width = 144.0;
-        double height = 144.0;
-        
-        Point robot_position;
-        double robot_heading;
-        
-        Point robot_position_delta;  
-        bool heading_changed;
+ private:
+  // Pointer to the robot that's being localized
+  std::shared_ptr<Robot> pRobot;
+  Point last_robot_position;
 
-        std::vector<particle> particles;
-        std::unique_ptr<Robot> pRobot;
+  // Pointer to the field/environment
+  std::shared_ptr<Field> pField;
 
-        double cashed_sin_1;
-        double cashed_cos_1;
+  // Array of particles
+  std::array<Particle, Samples> particles;
+  std::array<double, Samples> cdf;
 
-        double cashed_sin_2;
-        double cashed_cos_2;
+  // Resampling distribution
+  std::uniform_real_distribution<double> resample_dist;
 
-    std::uniform_real_distribution<double> resample_dist;
+ public:
+  Mcl(std::shared_ptr<Robot> robot, std::shared_ptr<Field> field)
+      : pRobot(robot),
+        pField(field),
+        resample_dist(0.0, 1.0),
+        last_robot_position(robot->get_position())
+  {
+    size_t index = 0;
+    // Initialize particles uniformly within the environment
+    for (size_t i = 0; i < sqrt(Samples); i++)
+    {
+      for (size_t j = 0; j < sqrt(Samples); j++)
+      {
+        Point p{
+            (double)i * (pField->get_max_point().x / sqrt(Samples)),
+            (double)j * (pField->get_max_point().y / sqrt(Samples))};
 
-    // noise parameters
-    double motion_noise_std = 0.02; // inches
-    double resample_jitter_std = 0.001; // inches
+        particles[index] = Particle(p, 1.0 / Samples);
 
-    public:
-                // construct an MCL instance with a given particle count and optional robot
-                mcl(size_t particle_count = 100, std::unique_ptr<Robot> robot = nullptr,
-                        double motion_noise = 0.5, double resample_jitter = 0.5)
-                        : robot_position({0.0, 0.0}), robot_heading(0.0), robot_position_delta({0.0,0.0}), heading_changed(true),
-                            particles(), pRobot(nullptr), cashed_sin_1(0.0), cashed_cos_1(1.0), cashed_sin_2(0.0), cashed_cos_2(1.0), resample_dist(0.0, 1.0),
-                            motion_noise_std(motion_noise), resample_jitter_std(resample_jitter)
-        {
-            // initialize particles uniformly across the map using rng()
-            particles.reserve(particle_count);
-            std::uniform_real_distribution<double> ux(0.0, width);
-            std::uniform_real_distribution<double> uy(0.0, height);
+        index++;
+      }
+    }
+  }
 
-            for (int i = 0; i < sqrt(particle_count); ++i) {
-                for (int j = 0; j < sqrt(particle_count); ++j) {
-                    Point p{(double) i * (144.0 / sqrt(particle_count)), (double) j*(144.0 / sqrt(particle_count))};
-                    particles.emplace_back(p, 1.0 / particle_count);
-                }
-            }
+  void update()
+  {
+    // Initialize total weight for normalization
+    double total_weight = 0.0;
 
-            if (robot) {
-                pRobot = std::move(robot);
-            } else {
-                // default robot at center facing 0 radians
-                pRobot = std::make_unique<Robot>(width/2.0 + 6, height/2.0, M_PI / 4.0);
-            }
-            // sync internal robot state with actual robot
-            robot_position = pRobot->get_position();
-            robot_heading = pRobot->get_heading();
-             
-            // mark caches as changed so update() recomputes trig
-            heading_changed = true;
-        }
-        
+    // Calculate the robot's change in movement
+    const Point robot_position = pRobot->get_position();
+    const double robot_heading = pRobot->get_heading();
+    Point position_delta = robot_position - last_robot_position;
 
-        void set_robot_state(Point position, double heading, bool radians = false) 
-        {
-            robot_position_delta = position - robot_position;
-            robot_position = position;
+    for (Particle& particle : particles)
+    {
+      // Move particle based on robot's change in movement
+      particle.move(position_delta);
 
-            if (!radians) 
-            {
-                heading = heading * M_PI / 180.0;
-            }
+      // Calculate weight based on time-of-flight sensor readings
+      // For each sensor on the robot
+      double exponent = 0.0;
+      for (size_t sensor_idx = 0; sensor_idx < pRobot->get_sensor_count(); sensor_idx++)
+      {
+        // Get reference to the sensor
+        DistanceSensor& sensor = pRobot->get_sensor(sensor_idx);
 
-            heading_changed = (heading != robot_heading);
-            robot_heading = heading; 
-        }
+        // Get the sensor reading
+        double sensor_reading = sensor.get_distance_reading();
 
+        // Get the expected distance from the particle to the wall using the same angle as the
+        // sensor
+        double point_distance = pField->get_distance_to_wall(
+            particle.get_position() - sensor.get_sensor_position(robot_position, robot_heading),
+            sensor.get_cosine_cache(),
+            sensor.get_sine_cache());
 
-        void update()
-        {
-            // Cache Sine and Cosine values if heading changed
-            if (heading_changed) 
-            {
-                cashed_sin_1 = std::sin(robot_heading);
-                cashed_cos_1 = std::cos(robot_heading);
+        exponent -= std::pow(sensor_reading - point_distance, 2) /
+                    (2 * std::pow(sensor.get_distance_sensor_std(), 2));
+      }
 
-                cashed_sin_2 = std::sin(robot_heading - M_PI_2);
-                cashed_cos_2 = std::cos(robot_heading - M_PI_2);
-            }
+      particle.set_weight(std::exp(exponent));
 
-            // Update particles and recalculate weights
-            double total_probability = 0.0;
+      total_weight += particle.get_weight();
+    }
 
-            // distributions for motion and jitter
-            std::normal_distribution<double> motion_noise_dist(0.0, motion_noise_std);
-            std::normal_distribution<double> jitter_dist(0.0, resample_jitter_std);
+    // Normalize weights to add up to 1
+    for (Particle& particle : particles) { particle.normalize(total_weight); }
 
-            double forwards_sensor_reading = pRobot->get_forward_sensor_reading();
-            double right_sensor_reading = pRobot->get_right_sensor_reading();
+    // Update CDF
+    cdf[0] = particles[0].get_weight();
+    for (size_t i = 1; i < particles.size(); i++)
+    {
+      cdf[i] = cdf[i - 1] + particles[i].get_weight();
+    }
 
-            for (auto& particle : particles) 
-            {
-                // apply intended motion
-                particle.move(robot_position_delta);
+    for (size_t i = 0; i < particles.size(); i++)
+    {
+      double random_value = resample_dist(rng());
 
-                // apply Gaussian motion noise
-                Point noise{motion_noise_dist(rng()), motion_noise_dist(rng())};
-                particle.move(noise);
+      // Binary search to find the index where random_value exists in the CDF
+      size_t index = std::lower_bound(cdf.begin(), cdf.end(), random_value) - cdf.begin();
 
-                double distance_forwards = get_distance_to_wall(particle.get_position(), cashed_cos_1, cashed_sin_1);
-                double distance_right = get_distance_to_wall(particle.get_position(), cashed_cos_2, cashed_sin_2);
-            
-                const double distance_sensor_deviation = 25 / 25.4; // 25 mm in inches
+      particles[i] = particles[index];
+      particles[i].set_weight(1.0 / Samples);
+    }
 
+    last_robot_position = robot_position;
+  }
 
-                double probability = std::exp(
-                    -std::pow(forwards_sensor_reading - distance_forwards, 2) / (2 * std::pow(distance_sensor_deviation, 2)) 
-                    -std::pow(right_sensor_reading - distance_right, 2) / (2 * std::pow(distance_sensor_deviation, 2))
-                );
+  // lightweight accessors for testing
+  size_t get_particle_count() const { return particles.size(); }
 
-                particle.set_weight(probability);
-
-                total_probability += probability;
-            }
-
-            for (auto& particle : particles) 
-            {
-                particle.normalize(total_probability);
-            }
-          
-            // --- Build CDF ---
-            std::vector<double> cdf(particles.size());
-            cdf[0] = particles[0].get_weight();
-            for (size_t i = 1; i < particles.size(); i++) {
-                cdf[i] = cdf[i - 1] + particles[i].get_weight();
-            }
-
-            // --- Resample ---
-            std::vector<particle> new_particles;
-            new_particles.reserve(particles.size());
-
-            for (size_t i = 0; i < particles.size(); i++) {
-                
-                double r = resample_dist(rng());  // uniform random in [0,1]
-
-                // Binary search for r in the CDF
-                size_t idx = std::lower_bound(cdf.begin(), cdf.end(), r) - cdf.begin();
-
-                // Copy particle, but reset its weight to uniform
-                particle p = particles[idx];
-                p.set_weight(1.0 / particles.size());
-
-                // add small jitter to avoid duplicate particles collapsing immediately
-                Point jitter{jitter_dist(rng()), jitter_dist(rng())};
-                p.move(jitter);
-
-                new_particles.push_back(p);
-            }
-
-            // Replace old particle set
-            particles = new_particles;
-
-        }
-
-    // lightweight accessors for testing
-    size_t get_particle_count() const { return particles.size(); }
-
-    // return a copy of particle at index (caller should check bounds)
-    particle get_particle(size_t idx) const { return particles[idx]; }
+  // return a copy of particle at index (caller should check bounds)
+  Particle get_particle(size_t idx) const { return particles[idx]; }
 };
