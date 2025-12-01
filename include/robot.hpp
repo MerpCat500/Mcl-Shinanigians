@@ -28,6 +28,7 @@ class Robot
   Robot(Point init_pos, double init_heading, std::vector<DistanceSensor> sensors)
       : point(init_pos), heading(init_heading), sensors(std::move(sensors))
   {
+    this->update();
   }
 
   Point get_position() const { return point; }
@@ -35,6 +36,7 @@ class Robot
 
   DistanceSensor& get_sensor(size_t index) { return sensors.at(index); }
   size_t get_sensor_count() const { return sensors.size(); }
+  const std::vector<DistanceSensor>& get_sensors() { return sensors; }
 
   void update()
   {

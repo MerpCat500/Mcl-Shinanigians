@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <iostream>
 #include <memory>
 #include <random>
 
@@ -82,57 +81,56 @@ class Mcl
       // Calculate weight based on time-of-flight sensor readings
       // For each sensor on the robot
       double exponent = 0.0;
-      for (size_t sensor_idx = 0; sensor_idx < pRobot->get_sensor_count(); sensor_idx++)
+      for (auto& sensor : pRobot->get_sensors())
       {
-        // Get reference to the sensor
-        DistanceSensor& sensor = pRobot->get_sensor(sensor_idx);
+          // Get the sensor reading
+          double sensor_reading = sensor.get_distance_reading();
 
-        // Get the sensor reading
-        double sensor_reading = sensor.get_distance_reading();
+          // Get the expected distance from the particle to the wall using the same angle as the
+          // sensor
+          double point_distance = pField->get_distance_to_wall(
+              particle.get_position() - sensor.get_sensor_position(robot_position, robot_heading),
+              sensor.get_cosine_cache(),
+              sensor.get_sine_cache());
 
-        // Get the expected distance from the particle to the wall using the same angle as the
-        // sensor
-        double point_distance = pField->get_distance_to_wall(
-            particle.get_position() - sensor.get_sensor_position(robot_position, robot_heading),
-            sensor.get_cosine_cache(),
-            sensor.get_sine_cache());
+          exponent -= std::pow(sensor_reading - point_distance, 2) /
+                      (2 * std::pow(sensor.get_distance_sensor_std(), 2));
+        }
 
-        exponent -= std::pow(sensor_reading - point_distance, 2) /
-                    (2 * std::pow(sensor.get_distance_sensor_std(), 2));
+        particle.set_weight(std::exp(exponent));
+
+        total_weight += particle.get_weight();
       }
 
-      particle.set_weight(std::exp(exponent));
+      // Normalize weights to add up to 1
+      for (Particle& particle : particles) { particle.normalize(total_weight); }
 
-      total_weight += particle.get_weight();
+      // Update CDF
+      cdf[0] = particles[0].get_weight();
+      for (size_t i = 1; i < particles.size(); i++)
+      {
+        cdf[i] = cdf[i - 1] + particles[i].get_weight();
+      }
+
+      for (size_t i = 0; i < particles.size(); i++)
+      {
+        double random_value = resample_dist(rng());
+
+        // Binary search to find the index where random_value exists in the CDF
+        size_t index = std::lower_bound(cdf.begin(), cdf.end(), random_value) - cdf.begin();
+
+        particles[i] = particles[index];
+        particles[i].set_weight(1.0 / Samples);
+      }
+
+      last_robot_position = robot_position;
     }
 
-    // Normalize weights to add up to 1
-    for (Particle& particle : particles) { particle.normalize(total_weight); }
+    // lightweight accessors for testing
+    size_t get_particle_count() const { return Samples; }
 
-    // Update CDF
-    cdf[0] = particles[0].get_weight();
-    for (size_t i = 1; i < particles.size(); i++)
-    {
-      cdf[i] = cdf[i - 1] + particles[i].get_weight();
-    }
+    // return a copy of particle at index (caller should check bounds)
+    Particle get_particle(size_t idx) const { return particles[idx]; }
 
-    for (size_t i = 0; i < particles.size(); i++)
-    {
-      double random_value = resample_dist(rng());
-
-      // Binary search to find the index where random_value exists in the CDF
-      size_t index = std::lower_bound(cdf.begin(), cdf.end(), random_value) - cdf.begin();
-
-      particles[i] = particles[index];
-      particles[i].set_weight(1.0 / Samples);
-    }
-
-    last_robot_position = robot_position;
-  }
-
-  // lightweight accessors for testing
-  size_t get_particle_count() const { return particles.size(); }
-
-  // return a copy of particle at index (caller should check bounds)
-  Particle get_particle(size_t idx) const { return particles[idx]; }
-};
+    const std::array<Particle, Samples>& get_particles() { return particles; }
+  };

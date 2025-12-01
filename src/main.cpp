@@ -1,12 +1,13 @@
-#include <iostream>
+
 #include <memory>
 
 #include "field.hpp"
+#include "graphic.hpp"
 #include "mcl.hpp"
 
 int main()
 {
-  Field field({0, 0}, {144.0, 144.0});
+  Field field(Point{0, 0}, Point{144.0, 144.0});
   std::shared_ptr<Field> pField = std::make_shared<Field>(field);
   Robot robot(
       {60, 84},
@@ -18,30 +19,11 @@ int main()
   for (int iter = 0; iter < 5; ++iter)
   {
     // run an update
+    robot.update();
     filter.update();
 
-    // print average particle position
-    size_t sample = filter.get_particle_count();
-    double x = 0.0, y = 0.0;
-
-    // std::cout << "[";
-    for (size_t i = 0; i < sample; ++i)
-    {
-      auto p = filter.get_particle(i);
-      x += p.get_position().x;
-      y += p.get_position().y;
-
-      // std::cout << "(" << x << ", " << y << "),";
-    }
-    // std::cout << "]\n";
-
-    std::cout << "avg particle pos: " << x / sample << ", " << y / sample << "\n";
+    show_particles(filter.get_particles(), field, robot);
   }
-
-  // Robot robot(60, 84, M_PI/4.0);
-
-  // std::cout << robot.get_forward_sensor_reading() << ", " << robot.get_right_sensor_reading() <<
-  // "\n";
 
   return 0;
 }

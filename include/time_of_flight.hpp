@@ -46,13 +46,21 @@ class DistanceSensor
 
  public:
   DistanceSensor(Point offset, double heading_offset, std::shared_ptr<Field> field)
-      : offset(offset), heading_offset(heading_offset), noise_dist(0.0, distance_sensor_std)
+      : offset(offset),
+        heading_offset(heading_offset),
+        last_heading(0.0),
+        last_position({0.0, 0.0}),
+        cached_sin(0.0),
+        cached_cos(1.0),
+        pField(field),
+        last_distance_reading(0.0),
+        noise_dist(0.0, distance_sensor_std)
   {
   }
 
   void update(Point robot_position, double robot_heading)
   {
-    bool heading_changed = robot_heading != last_heading;
+    bool heading_changed = (robot_heading != last_heading);
     bool position_changed = (robot_position != last_position);
 
     // If heading changed, update the cached sine and cosine values
@@ -72,7 +80,7 @@ class DistanceSensor
       Point sensor_position = get_sensor_position(robot_position, robot_heading);
 
       last_distance_reading =
-          pField->get_distance_to_wall(sensor_position, cached_cos, cached_sin) + noise_dist(rng());
+          pField->get_distance_to_wall(sensor_position, cached_sin, cached_cos) + noise_dist(rng());
     }
   }
 
@@ -82,8 +90,10 @@ class DistanceSensor
   Point get_sensor_position(Point robot_position, double robot_heading) const
   {
     return {
-        robot_position.x + offset.x * std::cos(robot_heading) - offset.y * std::sin(robot_heading),
-        robot_position.y + offset.x * std::sin(robot_heading) + offset.y * std::cos(robot_heading)};
+        robot_position.x + offset.x * std::cos(robot_heading + M_PI_2) -
+            offset.y * std::sin(robot_heading + M_PI_2),
+        robot_position.y + offset.x * std::sin(robot_heading + M_PI_2) +
+            offset.y * std::cos(robot_heading + M_PI_2)};
   }
 
   double get_distance_reading() const { return last_distance_reading; }

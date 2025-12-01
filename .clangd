@@ -1,0 +1,5 @@
+CompileFlags:
+  Add: [
+    "-I/usr/include/python3.11",
+    "-I/home/andrew/.local/lib/python3.11/site-packages/numpy/_core/include",
+  ]

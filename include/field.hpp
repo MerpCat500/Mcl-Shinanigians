@@ -30,23 +30,27 @@ class Field
   double get_distance_to_wall(
       const Point point, const double cached_cos, const double cached_sin) const
   {
-    double t1, t2, t3, t4 = std::numeric_limits<double>::infinity();
+    double t1 = std::numeric_limits<double>::infinity();
+    double t2 = std::numeric_limits<double>::infinity();
+    double t3 = std::numeric_limits<double>::infinity();
+    double t4 = std::numeric_limits<double>::infinity();
 
     if (std::abs(cached_cos) > 1e-9)
     {
       // Calculate Intersections with vertical walls
+
       double a = (field_max.x - point.x) / cached_cos;
       double b = (field_min.x - point.x) / cached_cos;
 
       // Check if intersections exist within the field
       if (a >= 0)
       {
-        double y_int = point.y + t1 * cached_sin;
+        double y_int = point.y + a * cached_sin;
         if (y_int >= field_min.y && y_int <= field_max.y) t1 = a;
       }
       if (b >= 0)
       {
-        double y_int = point.y + t2 * cached_sin;
+        double y_int = point.y + b * cached_sin;
         if (y_int >= field_min.y && y_int <= field_max.y) t2 = b;
       }
     }
@@ -60,12 +64,13 @@ class Field
       // Check if intersections exist within the field
       if (c >= 0)
       {
-        double x_int = point.x + t3 * cached_cos;
+        double x_int = point.x + c * cached_cos;
         if (x_int >= field_min.x && x_int <= field_max.x) t3 = c;
       }
+
       if (d >= 0)
       {
-        double x_int = point.x + t4 * cached_cos;
+        double x_int = point.x + d * cached_cos;
         if (x_int >= field_min.x && x_int <= field_max.x) t4 = d;
       }
     }
