@@ -80,8 +80,8 @@ class DistanceSensor
       Point sensor_position = get_sensor_position(robot_position, robot_heading);
 
       // Account for theta = 0 being y+
-      last_distance_reading = pField->get_distance_to_wall(
-          sensor_position, cached_cos, cached_sin);  //+ noise_dist(rng());
+      last_distance_reading =
+          pField->get_distance_to_wall(sensor_position, cached_cos, cached_sin) + noise_dist(rng());
     }
   }
 

@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <iostream>
 #include <memory>
 #include <random>
 
@@ -42,15 +41,19 @@ class Mcl
   // Resampling distribution
   std::uniform_real_distribution<double> resample_dist;
 
-  // Motion noise distribution
+  // Motion noise distribution (reduced for better accuracy)
   std::normal_distribution<double> motion_noise_dist;
+
+  // Roughening noise after resampling (very small)
+  std::normal_distribution<double> roughening_dist;
 
  public:
   Mcl(std::shared_ptr<Robot> robot, std::shared_ptr<Field> field)
       : pRobot(robot),
         pField(field),
         resample_dist(0.0, 1.0),
-        motion_noise_dist(0.0, 1.0),
+        motion_noise_dist(0.0, 0.1),  // Reduced from 1.0 to 0.1 inches
+        roughening_dist(0.0, 0.05),   // Small noise for post-resampling diversity
         last_robot_position(robot->get_position())
   {
     size_t index = 0;
@@ -129,23 +132,48 @@ class Mcl
       point_estimate += particle.get_position() * particle.get_weight();
     }
 
-    // Update CDF
-    cdf[0] = particles[0].get_weight();
-    for (size_t i = 1; i < Samples; i++) { cdf[i] = cdf[i - 1] + particles[i].get_weight(); }
-
-    for (size_t i = 0; i < Samples; i++)
+    // Calculate effective sample size for adaptive resampling
+    double weight_sum_squared = 0.0;
+    for (const auto& particle : particles)
     {
-      double random_value = resample_dist(rng());  // [0, 1)
+      double w = particle.get_weight();
+      weight_sum_squared += w * w;
+    }
+    double n_eff = 1.0 / weight_sum_squared;
 
-      // Find the particle whose cumulative weight exceeds the random value
-      auto it = std::lower_bound(cdf.begin(), cdf.end(), random_value);
-      size_t index = std::distance(cdf.begin(), it);
+    // Only resample if effective sample size drops below threshold
+    if (n_eff < Samples / 2.0)
+    {
+      // Build CDF
+      cdf[0] = particles[0].get_weight();
+      for (size_t i = 1; i < Samples; i++) { cdf[i] = cdf[i - 1] + particles[i].get_weight(); }
 
-      // Handle edge case where random_value >= cdf[last]
-      if (index >= Samples) index = Samples - 1;
+      // Create temporary array to avoid overwriting during resampling
+      std::array<Particle, Samples> resampled_particles;
 
-      particles[i] = particles[index];
-      particles[i].set_weight(1.0 / Samples);
+      for (size_t i = 0; i < Samples; i++)
+      {
+        double random_value = resample_dist(rng());  // [0, 1)
+
+        // Find the particle whose cumulative weight exceeds the random value
+        auto it = std::lower_bound(cdf.begin(), cdf.end(), random_value);
+        size_t index = std::distance(cdf.begin(), it);
+
+        // Handle edge case where random_value >= cdf[last]
+        if (index >= Samples) index = Samples - 1;
+
+        resampled_particles[i] = particles[index];
+        resampled_particles[i].set_weight(1.0 / Samples);
+
+        // Add small roughening noise to maintain diversity
+        Point pos = resampled_particles[i].get_position();
+        pos.x += roughening_dist(rng());
+        pos.y += roughening_dist(rng());
+        resampled_particles[i].set_position(pos);
+      }
+
+      // Copy resampled particles back
+      particles = resampled_particles;
     }
 
     last_robot_position = robot_position;
