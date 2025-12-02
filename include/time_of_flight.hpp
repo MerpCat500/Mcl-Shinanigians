@@ -58,17 +58,17 @@ class DistanceSensor
   {
   }
 
-  void update(Point robot_position, double robot_heading)
+  void update(const Point& robot_position, const double& robot_heading)
   {
     bool heading_changed = (robot_heading != last_heading);
     bool position_changed = (robot_position != last_position);
 
-    // If heading changed, update the cached sine and cosine values
     if (heading_changed)
     {
       last_heading = robot_heading;
-      cached_sin = std::sin(robot_heading + heading_offset);
-      cached_cos = std::cos(robot_heading + heading_offset);
+      // Update trig values, assuming theta = 0 is on y+
+      cached_sin = std::sin(M_PI_2 - (robot_heading + heading_offset));
+      cached_cos = std::cos(M_PI_2 - (robot_heading + heading_offset));
     }
 
     // If Position changed, update the last position
@@ -79,8 +79,9 @@ class DistanceSensor
     {
       Point sensor_position = get_sensor_position(robot_position, robot_heading);
 
-      last_distance_reading =
-          pField->get_distance_to_wall(sensor_position, cached_sin, cached_cos) + noise_dist(rng());
+      // Account for theta = 0 being y+
+      last_distance_reading = pField->get_distance_to_wall(
+          sensor_position, cached_cos, cached_sin);  //+ noise_dist(rng());
     }
   }
 
@@ -90,10 +91,8 @@ class DistanceSensor
   Point get_sensor_position(Point robot_position, double robot_heading) const
   {
     return {
-        robot_position.x + offset.x * std::cos(robot_heading + M_PI_2) -
-            offset.y * std::sin(robot_heading + M_PI_2),
-        robot_position.y + offset.x * std::sin(robot_heading + M_PI_2) +
-            offset.y * std::cos(robot_heading + M_PI_2)};
+        robot_position.x + offset.x * std::sin(robot_heading) - offset.y * std::cos(robot_heading),
+        robot_position.y + offset.x * std::cos(robot_heading) + offset.y * std::sin(robot_heading)};
   }
 
   double get_distance_reading() const { return last_distance_reading; }

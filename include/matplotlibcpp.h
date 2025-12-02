@@ -370,8 +370,22 @@ PyObject* get_array(const std::vector<Numeric>& v)
         return varray;
     }
 
-    PyObject* varray = PyArray_SimpleNewFromData(1, &vsize, type, (void*)(v.data()));
-    return varray;
+    // Create a new NumPy array and copy the data into it so the array
+    // owns its memory. This prevents dangling pointers when callers pass
+    // temporary C++ vectors (e.g. `std::vector<double>{...}`) which would
+    // otherwise be freed after this function returns.
+    PyArrayObject *varray = (PyArrayObject *)PyArray_SimpleNew(1, &vsize, type);
+    if (!varray) {
+        throw std::runtime_error("Failed to allocate numpy array");
+    }
+
+    void *dest = PyArray_DATA(varray);
+    // Copy element-wise to handle potential type differences safely
+    for (npy_intp i = 0; i < vsize; ++i) {
+        static_cast<Numeric*>(dest)[i] = v[static_cast<size_t>(i)];
+    }
+
+    return reinterpret_cast<PyObject *>(varray);
 }
 
 

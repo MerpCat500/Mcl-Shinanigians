@@ -24,4 +24,6 @@ struct Point
 
   bool operator==(const Point& other) const { return (x == other.x) && (y == other.y); }
   bool operator!=(const Point& other) const { return (x != other.x) || (y != other.y); }
+
+  Point operator*(const double scalar) const { return Point{x * scalar, y * scalar}; }
 };

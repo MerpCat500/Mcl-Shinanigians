@@ -1,4 +1,3 @@
-
 #include <memory>
 
 #include "field.hpp"
@@ -9,20 +8,24 @@ int main()
 {
   Field field(Point{0, 0}, Point{144.0, 144.0});
   std::shared_ptr<Field> pField = std::make_shared<Field>(field);
-  Robot robot(
-      {60, 84},
+  auto pRobot = std::make_shared<Robot>(
+      Point{72, 84},
       M_PI / 6.0,
-      {DistanceSensor({0, 0}, 0.0, pField), DistanceSensor({0, 0}, M_PI / 2.0, pField)});
+      std::vector<DistanceSensor>{
+          DistanceSensor({0, 0}, 0.0, pField), DistanceSensor({0, 0}, M_PI / 2.0, pField)});
 
-  Mcl<200> filter(std::make_shared<Robot>(robot), pField);
+  Mcl<800> filter(pRobot, pField);
 
-  for (int iter = 0; iter < 5; ++iter)
+  for (int iter = 0; iter < 100; ++iter)
   {
-    // run an update
-    robot.update();
+    // run an update on the single shared robot instance
+    pRobot->update();
     filter.update();
 
-    show_particles(filter.get_particles(), field, robot);
+    auto particles = filter.get_particles();
+    auto point_estimate = filter.get_point_estimate();
+
+    show_particles(particles, point_estimate, field, *pRobot);
   }
 
   return 0;

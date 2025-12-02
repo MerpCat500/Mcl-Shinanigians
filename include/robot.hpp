@@ -40,6 +40,7 @@ class Robot
 
   void update()
   {
+    this->point += Point{0.25, 0.125};  // Move robot for simulation purposes
     for (auto& sensor : sensors) { sensor.update(point, heading); }
   }
 };
