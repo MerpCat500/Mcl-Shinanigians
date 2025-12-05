@@ -15,6 +15,7 @@ class Graphic
   std::shared_ptr<Field> pField;
   std::shared_ptr<Mcl<Samples>> pMcl;
   std::vector<double> error_history = {};
+  std::vector<Point> error_direction_history = {};
 
  public:
   Graphic(
@@ -50,11 +51,15 @@ class Graphic
       y_vals.push_back(y);
     }
 
+    plt::scatter(x_vals, y_vals, 3.0);
+
     // Plot robot position
     Point robot_position = pRobot->get_position();
-    plt::scatter<double, double>({robot_position.x}, {robot_position.y}, 50.0, {{"color", "red"}});
+    plt::plot(
+        {robot_position.x, robot_position.x + 5.0 * std::cos(pRobot->get_heading())},
+        {robot_position.y, robot_position.y + 5.0 * std::sin(pRobot->get_heading())},
+        {{"marker", "."}, {"color", "red"}});
 
-    plt::scatter(x_vals, y_vals, 3.0);
 
     Point point_estimate = pMcl->get_point_estimate();
     plt::scatter<double, double>(
@@ -72,6 +77,7 @@ class Graphic
   void display_error()
   {
     plt::figure(2);
+
     plt::clf();
 
     Point robot_pos = pRobot->get_position();
@@ -99,10 +105,52 @@ class Graphic
     plt::draw();
   }
 
+  void display_error_direction()
+  {
+    plt::figure(3);
+    plt::clf();
+
+    Point robot_pos = pRobot->get_position();
+
+    Point mean_error{0.0, 0.0};
+    for (const auto& particle : pMcl->get_particles())
+    {
+      Point particle_pos = particle.get_position();
+
+      mean_error.x += (robot_pos.x - particle_pos.x);
+      mean_error.y += (robot_pos.y - particle_pos.y);
+    }
+
+    mean_error.x /= static_cast<double>(Samples);
+    mean_error.y /= static_cast<double>(Samples);
+
+    error_direction_history.push_back(mean_error);
+
+    std::vector<double> x_vals;
+    std::vector<double> y_vals;
+    for (const auto& err : error_direction_history)
+    {
+      x_vals.push_back(err.x);
+      y_vals.push_back(err.y);
+    }
+
+    plt::quiver(
+        std::vector<double>(x_vals.size(), 0.0),
+        std::vector<double>(y_vals.size(), 0.0),
+        x_vals,
+        y_vals);
+
+    plt::title("Mean Particle Error Direction Over Time");
+    plt::xlabel("X Error (inches)");
+    plt::ylabel("Y Error (inches)");
+    plt::draw();
+  }
+
   void show()
   {
     display_field();
     display_error();
-    plt::pause(0.01);
+    display_error_direction();
+    plt::pause(0.005);
   }
 };

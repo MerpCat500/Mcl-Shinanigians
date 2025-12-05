@@ -52,8 +52,8 @@ class Mcl
       : pRobot(robot),
         pField(field),
         resample_dist(0.0, 1.0),
-        motion_noise_dist(0.0, 0.1),  // Reduced from 1.0 to 0.1 inches
-        roughening_dist(0.0, 0.05),   // Small noise for post-resampling diversity
+        motion_noise_dist(0.0, 0.1),  
+        roughening_dist(0.0, 0.005),  
         last_robot_position(robot->get_position())
   {
     size_t index = 0;
@@ -86,13 +86,16 @@ class Mcl
     const double robot_heading = pRobot->get_heading();
     Point position_delta = robot_position - last_robot_position;
 
+    double change_magnitude =
+        std::sqrt(std::pow(position_delta.x, 2) + std::pow(position_delta.y, 2));
+
     for (Particle& particle : particles)
     {
       // Move particle based on robot's change in movement with motion noise
       Point noisy_delta = position_delta;
 
-      noisy_delta.x += motion_noise_dist(rng());
-      noisy_delta.y += motion_noise_dist(rng());
+      noisy_delta.x += motion_noise_dist(rng()) * change_magnitude;
+      noisy_delta.y += motion_noise_dist(rng()) * change_magnitude;
 
       particle.move(noisy_delta);
 

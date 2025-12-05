@@ -11,7 +11,10 @@
 
 #pragma once
 
+#include <random>
+
 #include "point.hpp"
+#include "random.hpp"
 #include "time_of_flight.hpp"
 
 class Robot
@@ -23,6 +26,8 @@ class Robot
 
   // Distance Sensors on the robot
   std::vector<DistanceSensor> sensors;
+
+  std::normal_distribution<double> movement_dist{0, 2};
 
  public:
   Robot(Point init_pos, double init_heading, std::vector<DistanceSensor> sensors)
@@ -40,7 +45,11 @@ class Robot
 
   void update()
   {
-    this->point += Point{0.25, 0.125};  // Move robot for simulation purposes
+    this->point +=
+        Point{movement_dist(rng()), movement_dist(rng())};  // Move robot for simulation purposes
+
+    this->heading += (movement_dist(rng()) * 0.1);  // Small heading change
+    
     for (auto& sensor : sensors) { sensor.update(point, heading); }
   }
 };
