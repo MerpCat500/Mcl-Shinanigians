@@ -6,13 +6,13 @@
 
 int main()
 {
-  constexpr size_t Samples = 1000;
+  constexpr size_t Samples = 300;
 
   Field field(Point{0, 0}, Point{144.0, 144.0});
   std::shared_ptr<Field> pField = std::make_shared<Field>(field);
   auto pRobot = std::make_shared<Robot>(
-      Point{72, 84},
-      M_PI / 6.0,
+      Point{72, 72},
+      M_PI / 4.0,
       std::vector<DistanceSensor>{
           DistanceSensor({0, 0}, 0.0, pField), DistanceSensor({0, 0}, M_PI / 2.0, pField)});
 
@@ -20,7 +20,7 @@ int main()
 
   Graphic<Samples> graphic(pRobot, pField, filter);
 
-  for (int iter = 0; iter < 100; ++iter)
+  for (int iter = 0; iter < 1000; ++iter)
   {
     // run an update on the single shared robot instance
     pRobot->update();

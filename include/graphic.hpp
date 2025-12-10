@@ -16,6 +16,7 @@ class Graphic
   std::shared_ptr<Mcl<Samples>> pMcl;
   std::vector<double> error_history = {};
   std::vector<Point> error_direction_history = {};
+  uint iteration = 0;
 
  public:
   Graphic(
@@ -56,10 +57,9 @@ class Graphic
     // Plot robot position
     Point robot_position = pRobot->get_position();
     plt::plot(
-        {robot_position.x, robot_position.x + 5.0 * std::cos(pRobot->get_heading())},
-        {robot_position.y, robot_position.y + 5.0 * std::sin(pRobot->get_heading())},
+        {robot_position.x, robot_position.x + 10.0 * std::cos(M_PI_2 - pRobot->get_heading())},
+        {robot_position.y, robot_position.y + 10.0 * std::sin(M_PI_2 - pRobot->get_heading())},
         {{"marker", "."}, {"color", "red"}});
-
 
     Point point_estimate = pMcl->get_point_estimate();
     plt::scatter<double, double>(
@@ -95,6 +95,7 @@ class Graphic
 
     double mean_error =
         std::accumulate(errors.begin(), errors.end(), 0.0) / static_cast<double>(errors.size());
+    // std::cout << "(" << iteration << ", " << mean_error << "),";
 
     error_history.push_back(mean_error);
 
@@ -150,7 +151,10 @@ class Graphic
   {
     display_field();
     display_error();
-    display_error_direction();
+    // display_error_direction();
+
+    iteration++;
+
     plt::pause(0.005);
   }
 };
