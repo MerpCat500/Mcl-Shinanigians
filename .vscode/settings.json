@@ -3,5 +3,9 @@
     "clangd.fallbackFlags": [
         "-I${workspaceFolder}/include",
     ],
-    "editor.tabSize": 2
+    "editor.tabSize": 2,
+    "cSpell.words": [
+        "easywsclient"
+    ],
+    "python-envs.pythonProjects": []
 }
