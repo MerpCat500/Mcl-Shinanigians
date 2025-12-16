@@ -82,6 +82,8 @@ class DistanceSensor
       // Account for theta = 0 being y+
       last_distance_reading =
           pField->get_distance_to_wall(sensor_position, cached_cos, cached_sin) + noise_dist(rng());
+
+      if (last_distance_reading <= 0.0) { last_distance_reading = 0.0000001; }
     }
   }
 

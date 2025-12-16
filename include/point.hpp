@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 struct Point
 {
   double x, y;
@@ -10,6 +11,10 @@ struct Point
   {
     x += other.x;
     y += other.y;
+
+    x = std::clamp(x, 0.0, 144.0);
+    y = std::clamp(y, 0.0, 144.0);
+
     return *this;
   }
 

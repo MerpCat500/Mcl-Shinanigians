@@ -14,7 +14,6 @@
 #include <random>
 
 #include "point.hpp"
-#include "random.hpp"
 #include "time_of_flight.hpp"
 
 class Robot
@@ -27,17 +26,17 @@ class Robot
   // Distance Sensors on the robot
   std::vector<DistanceSensor> sensors;
 
-  std::normal_distribution<double> position_distribution{0, 0.5};
+  std::normal_distribution<double> position_distribution{0, 0.01};
   std::normal_distribution<double> heading_distribution{0, 0.00174533 * 3.0};
 
-  std::normal_distribution<double> velocity_distribution{0, 0.1};
-  std::normal_distribution<double> angular_velocity_distribution{0, 0.01};
+  std::normal_distribution<double> velocity_distribution{0, 0.3};
+  std::normal_distribution<double> angular_velocity_distribution{0, 0.3};
 
  public:
   Robot(Point init_pos, double init_heading, std::vector<DistanceSensor> sensors)
       : point(init_pos), heading(init_heading), sensors(std::move(sensors))
   {
-    this->update();
+    for (auto& sensor : sensors) { sensor.update(point, heading); }
   }
 
   Point get_position() const { return point; }
@@ -49,16 +48,24 @@ class Robot
 
   void update(const double dt = 0.1)
   {
-    this->point.x += v(dt) * std::cos(M_PI_2 - heading) + position_distribution(rng());
-    this->point.y += v(dt) * std::sin(M_PI_2 - heading) + position_distribution(rng());
+    this->point +=
+        Point{v(dt) * std::cos(M_PI_2 - heading) * dt, v(dt) * std::sin(M_PI_2 - heading) * dt};
 
-    this->heading += w(dt) + heading_distribution(rng());  // Small heading change
+    this->heading += w(dt) * dt;
 
     for (auto& sensor : sensors) { sensor.update(point, heading); }
   }
 
-  double v(double t) { return 16 + velocity_distribution(rng()); }
-  double w(double t) { return 16 + angular_velocity_distribution(rng()); }
+  double v(const double dt)
+  {
+    return 50;
+    // return 16 + velocity_distribution(rng());
+  }
+  double w(const double dt)
+  {
+    return 1;
+    // return 16 + angular_velocity_distribution(rng());
+  }
 
   std::normal_distribution<double> get_position_noise_model() const
   {

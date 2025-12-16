@@ -25,12 +25,15 @@
 class InputHandler
 {
  private:
-  std::map<
-      std::string,
-      std::function<void(std::shared_ptr<easywsclient::WebSocket>&, std::vector<std::string>&)>>
+  std::map<std::string, std::function<std::string(std::vector<std::string>&)>>
       input_map;  // CLI map
 
   std::shared_ptr<easywsclient::WebSocket> ws;
+  bool can_close = false;
+  size_t iteration = 0;
+
+  constexpr static char command_delimiter = ';';
+  constexpr static char token_delimiter = ' ';
 
  public:
   InputHandler(std::shared_ptr<easywsclient::WebSocket> socket) : ws(socket) {}
@@ -58,13 +61,12 @@ class InputHandler
     return tokens;
   }
 
-  void addCommand(
-      std::string id,
-      std::function<void(std::shared_ptr<easywsclient::WebSocket>&, std::vector<std::string>&)>
-          Console)
+  void addCommand(std::string id, std::function<std::string(std::vector<std::string>&)> Console)
   {
     input_map[id] = Console;
   }
 
   void handle_input(const std::string& input);
+
+  bool should_close() { return can_close; }
 };

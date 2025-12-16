@@ -1,18 +1,19 @@
 #include "input_handler.hpp"
 
-#include <iostream>
-
 void InputHandler::handle_input(const std::string &input)
 {
-  // Process the input string
-  std::cout << "Handling input: " << input << std::endl;
+  std::ostringstream log_stream;
+  log_stream << "{ \"Iteration\": " << iteration << ",";
+  iteration++;
 
-  std::vector<std::string> commands = splitStr(input, ';');
+  std::vector<std::string> commands = splitStr(input, command_delimiter);
 
   for (const auto &command : commands)
   {
+    if (command == "Close") { can_close = true; }
+
     // Split command by tokens
-    std::vector<std::string> tokens = splitStr(command, ' ');
+    std::vector<std::string> tokens = splitStr(command, token_delimiter);
     auto command_id = tokens[0];
 
     // Check if command is contained in input map
@@ -22,15 +23,12 @@ void InputHandler::handle_input(const std::string &input)
       tokens.erase(tokens.begin());
 
       // Pass Command inputs to function to be handled there
-      input_map[command_id](ws, tokens);
+      log_stream << '\"' << command_id << '\"' << ":" << input_map[command_id](tokens) << ",";
     }
-
-    else
-    {
-      std::cout << "Unknown command: " << command_id << std::endl;
-      ws->send("Unknown command: " + command_id);
-    }
-
-    ws->send("Received");
+    else { log_stream << "\"Unknown Command\":" << command_id << ","; }
   }
+
+  log_stream << "}";
+
+  ws->send(log_stream.str());
 }

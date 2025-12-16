@@ -40,6 +40,7 @@ class Mcl
 
   // Resampling distribution
   std::uniform_real_distribution<double> resample_dist;
+  std::uniform_real_distribution<double> uniform_dist{0.0, 1.0};
 
   // Roughening noise after resampling (very small)
   std::normal_distribution<double> roughening_dist;
@@ -47,11 +48,11 @@ class Mcl
  public:
   Mcl(std::shared_ptr<Robot> robot, std::shared_ptr<Field> field)
       : pRobot(robot),
+        last_robot_position(robot->get_position()),
+        last_robot_heading(robot->get_heading()),
         pField(field),
         resample_dist(0.0, 1.0),
-        roughening_dist(0.0, 0.005),
-        last_robot_position(robot->get_position()),
-        last_robot_heading(robot->get_heading())
+        roughening_dist(0.0, 0.005)
   {
     size_t index = 0;
     // Initialize particles uniformly within the environment
@@ -73,7 +74,7 @@ class Mcl
 
   Point get_point_estimate() const { return point_estimate; }
 
-  void update()
+  void update(const double dt = 0.1)
   {
     // Initialize total weight for normalization
     double total_weight = 0.0;
@@ -88,9 +89,8 @@ class Mcl
     auto angular_velocity_dist = pRobot->get_angular_velocity_noise_model();
 
     // Odometry-like deltas from robot motion
-    const double delta_trans =
-        std::sqrt(position_delta.x * position_delta.x + position_delta.y * position_delta.y);
-    const double delta_rot = robot_heading - last_robot_heading;
+    const double delta_trans = pRobot->v(dt) * dt;
+    const double delta_rot = pRobot->w(dt) * dt;
 
     for (Particle& particle : particles)
     {
@@ -101,11 +101,24 @@ class Mcl
       double particle_heading = robot_heading + noisy_rot;
 
       // Move particle along its (noisy) heading
-      Point noisy_delta;
-      noisy_delta.x = noisy_trans * std::cos(particle_heading) + position_dist(rng());
-      noisy_delta.y = noisy_trans * std::sin(particle_heading) + position_dist(rng());
+      Point noisy_delta = {0.0, 0.0};
+      noisy_delta.x +=
+          noisy_trans * std::cos(M_PI_2 - particle_heading) * (1 + velocity_dist(rng()));
+      noisy_delta.y +=
+          noisy_trans * std::sin(M_PI_2 - particle_heading) * (1 + velocity_dist(rng()));
 
       particle.move(noisy_delta);
+
+      if (particle.get_position().x < 0.0 ||
+          particle.get_position().x > pField->get_max_point().x ||
+          particle.get_position().y < 0.0 || particle.get_position().y > pField->get_max_point().y)
+      {
+        // If out of bounds, reinitialize randomly
+        Point p{
+            uniform_dist(rng()) * pField->get_max_point().x,
+            uniform_dist(rng()) * pField->get_max_point().y};
+        particle.set_position(p);
+      }
 
       // Calculate weight based on time-of-flight sensor readings
       // For each sensor on the robot
@@ -150,7 +163,7 @@ class Mcl
 
     double n_eff = 1.0 / weight_sum_squared;
 
-    const float resample_alpha = 0.7;
+    const float resample_alpha = 0.5;
     // Only resample if effective sample size drops below threshold
     if (n_eff < Samples * resample_alpha)
     {
@@ -193,14 +206,14 @@ class Mcl
         return a.get_weight() > b.get_weight();
       });
 
-      const uint most_likely_particles = Samples / 80;
-      const uint hill_climb_iterations = 15;
+      const size_t most_likely_particles = Samples / 80;
+      const size_t hill_climb_iterations = 15;
 
-      for (int i = 0; i < most_likely_particles; ++i)
+      for (size_t i = 0; i < most_likely_particles; ++i)
       {
         Particle p = particles[i];
 
-        for (int j = 0; j < hill_climb_iterations; ++j)
+        for (size_t j = 0; j < hill_climb_iterations; ++j)
         {
           Point current_pos = p.get_position();
           double current_weight = p.get_weight();
@@ -251,7 +264,7 @@ class Mcl
       }
 
       // Replace the most likely particles with the hill-climbed versions
-      for (int i = 0; i < most_likely_particles; ++i) { particles[i] = particles[i]; }
+      for (size_t i = 0; i < most_likely_particles; ++i) { particles[i] = particles[i]; }
 
       // Recalculate point estimate after resampling
       point_estimate = Point{0.0, 0.0};
