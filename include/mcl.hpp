@@ -45,6 +45,8 @@ class Mcl
   // Roughening noise after resampling (very small)
   std::normal_distribution<double> roughening_dist;
 
+  double last_w_squared = 0.0;
+
  public:
   Mcl(std::shared_ptr<Robot> robot, std::shared_ptr<Field> field)
       : pRobot(robot),
@@ -160,6 +162,8 @@ class Mcl
 
       point_estimate += particle.get_position() * w;
     }
+
+    last_w_squared = weight_sum_squared;
 
     double n_eff = 1.0 / weight_sum_squared;
 
@@ -281,8 +285,26 @@ class Mcl
   // lightweight accessors for testing
   size_t get_particle_count() const { return Samples; }
 
+  double get_last_weight_squared() const { return last_w_squared; }
+
   // return a copy of particle at index (caller should check bounds)
   Particle get_particle(size_t idx) const { return particles[idx]; }
 
   const std::array<Particle, Samples>& get_particles() { return particles; }
+
+  double get_position_estimate_variance() const
+  {
+    // Calculate weighted variance of particle positions around the point estimate
+    double variance = 0.0;
+
+    for (const auto& particle : particles)
+    {
+      Point delta = particle.get_position() - point_estimate;
+      double distance_squared = delta.x * delta.x + delta.y * delta.y;
+      double weight = particle.get_weight();
+      variance += weight * distance_squared;
+    }
+
+    return variance;
+  }
 };

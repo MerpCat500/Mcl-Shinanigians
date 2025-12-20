@@ -50,7 +50,8 @@ int main()
         auto robot_heading = pRobot->get_heading();
 
         output << "{ \"Robot\": [" << robot_position.x << "," << robot_position.y << ","
-               << robot_heading << "], \"Particles\": [";
+               << robot_heading << "], \"Variance\":" << filter->get_position_estimate_variance()
+               << ", \"Particles\": [";
 
         for (auto &particle : particles)
         {

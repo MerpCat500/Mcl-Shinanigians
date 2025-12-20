@@ -20,6 +20,7 @@ class MCLVisualizer:
         self.error_graph = self.figure.add_subplot(1, 2, 2)
         self.last_errors = []
         self.last_iterations = []
+        self.last_weights = []
 
         self.runtime = True
         self.server_task = None
@@ -67,9 +68,9 @@ class MCLVisualizer:
         self.map.set_aspect('equal')
 
 
+
         particle_x_values = []
         particle_y_values = []
-
 
         for Point in self.data["Update"]["Particles"]:
             particle_x_values.append(Point[0])
@@ -101,6 +102,10 @@ class MCLVisualizer:
 
         self.last_errors.append(np.sqrt((pose_estimation[0] - robot_x) ** 2 + (pose_estimation[1] - robot_y) ** 2))
         self.error_graph.plot(self.last_iterations, self.last_errors, 'b-')  # Plot error over time
+
+        self.last_weights.append(self.data['Update']['Variance'])
+        self.error_graph.plot(self.last_iterations, self.last_weights, 'r-')  # Plot weights over time
+
 
 
         plt.draw()  # Redraw the plot
